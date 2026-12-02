@@ -153,6 +153,14 @@
   .d-btn.nao { background: #fdf0ef; color: var(--red); border: 1px solid #dba09a; }
   .d-btn:hover { opacity: 0.85; }
   .d-hint { font-family: var(--mono); font-size: 0.62rem; color: var(--muted); margin-top: 1rem; letter-spacing: 0.05em; }
+  .todos-table { width:100%; border-collapse:collapse; font-size:0.9rem; }
+  .todos-table th { text-align:left; font-family:var(--mono); font-size:0.64rem; text-transform:uppercase; letter-spacing:0.06em; color:var(--muted); border-bottom:1px solid var(--border); padding:0.4rem 0.5rem; }
+  .todos-table td { border-bottom:1px solid var(--border); padding:0.45rem 0.5rem; vertical-align:top; }
+  .todos-table .t-inf { font-family:var(--mono); font-weight:600; color:var(--green); cursor:pointer; white-space:nowrap; }
+  .todos-table .t-form { font-family:var(--mono); color:var(--text); cursor:pointer; white-space:nowrap; }
+  .todos-table .t-en { color:var(--muted); }
+  .todos-table .t-ex { font-style:italic; color:var(--text); cursor:pointer; }
+  .todos-table tr:hover td { background:var(--highlight); }
 </style>
 </head>
 <body>
@@ -176,6 +184,7 @@
   <button class="tab" onclick="switchTab('irregulares', this)">Irregulares</button>
   <button class="tab" onclick="switchTab('ar', this)">-AR</button>
   <button class="tab" onclick="switchTab('er-ir', this)">-ER / -IR</button>
+  <button class="tab" onclick="switchTab('todos', this)">Todos</button>
   <button class="tab" onclick="switchTab('situacao', this)">Por Situação</button>
   <button class="tab" onclick="switchTab('flashcards', this)">Flashcards</button>
   <button class="tab" onclick="switchTab('desafio', this)">⚡ Desafio</button>
@@ -291,6 +300,13 @@
 </div>
 
 <!-- ══ FLASHCARDS ══ -->
+<div id="todos" class="view">
+  <div class="section-title">Todos os Verbos — Referência Completa</div>
+  <p style="color:var(--muted);font-size:0.85rem;margin:-0.3rem 0 1rem">Every verb in this guide, A to Z. Click a verb, a form or an example to hear it. <span id="todos-count"></span></p>
+  <input type="text" id="todos-search" placeholder="procurar… (ex: comer, to eat)" oninput="renderTodosTab()" style="width:100%;font-family:var(--mono);font-size:0.9rem;padding:0.6rem 0.8rem;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);margin-bottom:1rem">
+  <div style="overflow-x:auto"><table id="todos-table" class="todos-table"></table></div>
+</div>
+
 <div id="situacao" class="view">
   <p style="font-size:0.82rem;color:var(--muted);margin-bottom:1.5rem">Os mesmos verbos, organizados por quando os usas — não pela terminação. Primeira versão, categorias por ajustar.</p>
   <div id="situacao-content"></div>
@@ -381,6 +397,34 @@ async function speak(text) {
   } catch(e) {}
 }
 
+function buildTodosList(){
+  const all=[...ESSENCIAIS,...IRREGULARES,...AR_VERBS,...ER_IR_VERBS].map(normalizeVerb);
+  const seen={}, out=[];
+  all.forEach(v=>{ if(!v.inf||seen[v.inf]||v.inf.includes('/')||!v.eu||v.eu==='—')return; seen[v.inf]=1; out.push(v); });
+  out.sort((a,b)=>a.inf.localeCompare(b.inf,'pt'));
+  return out;
+}
+let TODOS_LIST=null;
+function renderTodosTab(){
+  if(!TODOS_LIST) TODOS_LIST=buildTodosList();
+  const q=((document.getElementById('todos-search')||{}).value||'').toLowerCase().trim();
+  const rows=TODOS_LIST.filter(v=>!q || v.inf.toLowerCase().includes(q) || (v.en||'').toLowerCase().includes(q));
+  const esc=x=>String(x==null?'':x).replace(/'/g,"\\'");
+  let h='<tr><th>Verbo</th><th>Inglês</th><th>eu</th><th>você</th><th>passado (eu)</th><th>exemplo</th></tr>';
+  rows.forEach(v=>{
+    const past=(v.full_pp&&v.full_pp.eu)||'—';
+    h+='<tr>'
+      +'<td class="t-inf" onclick="speak(\''+esc(v.inf)+'\')">'+v.inf+'</td>'
+      +'<td class="t-en">'+(v.en||'')+'</td>'
+      +'<td class="t-form" onclick="speak(\''+esc(v.eu)+'\')">'+(v.eu||'—')+'</td>'
+      +'<td class="t-form" onclick="speak(\''+esc(v.vce)+'\')">'+(v.vce||'—')+'</td>'
+      +'<td class="t-form"'+(past!=='—'?' onclick="speak(\''+esc(past)+'\')"':'')+'>'+past+'</td>'
+      +'<td class="t-ex"'+(v.ex_eu?' onclick="speak(\''+esc(v.ex_eu)+'\')"':'')+'>'+(v.ex_eu||'')+'</td>'
+    +'</tr>';
+  });
+  document.getElementById('todos-table').innerHTML=h;
+  const cnt=document.getElementById('todos-count'); if(cnt) cnt.textContent='('+TODOS_LIST.length+' verbos)';
+}
 function switchTab(id, btn) {
   document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
   document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
@@ -389,6 +433,7 @@ function switchTab(id, btn) {
   if (id==='flashcards') vfcRender();
   if (id==='desafio') initDesafio();
   if (id==='situacao') renderSituacaoTab();
+  if (id==='todos') renderTodosTab();
 }
 
 // ── DATA ──────────────────────────────────────────────────────────
@@ -474,6 +519,41 @@ const IRREGULARES = [
     irr_p:{eu:true,tu:true,vce:true,vces:true}, irr_pp:{},
     ex_eu:'Vejo o mar da minha janela.', ex_eu_en:'I can see the sea from my window.',
     ex_vce:'Você vê televisão?', ex_vce_en:'Do you watch television?' },
+  { inf:'pedir', ctx:['restaurante'], en:'to ask for / order',
+    eu_p:'peço', vce_p:'pede', eu_pp:'pedi', vce_pp:'pediu', irr_eu:true, irr_vce:false,
+    full_p:{eu:'peço',tu:'pedes',vce:'pede',nos:'pedimos',vces:'pedem'},
+    full_pp:{eu:'pedi',tu:'pediste',vce:'pediu',nos:'pedimos',vces:'pediram'},
+    irr_p:{eu:true}, irr_pp:{},
+    ex_eu:'Peço um galão, por favor.', ex_eu_en:'I order a galão, please.',
+    ex_vce:'O que você pede?', ex_vce_en:'What are you ordering?' },
+  { inf:'dormir', ctx:['rotina'], en:'to sleep',
+    eu_p:'durmo', vce_p:'dorme', eu_pp:'dormi', vce_pp:'dormiu', irr_eu:true, irr_vce:false,
+    full_p:{eu:'durmo',tu:'dormes',vce:'dorme',nos:'dormimos',vces:'dormem'},
+    full_pp:{eu:'dormi',tu:'dormiste',vce:'dormiu',nos:'dormimos',vces:'dormiram'},
+    irr_p:{eu:true}, irr_pp:{},
+    ex_eu:'Durmo oito horas por noite.', ex_eu_en:'I sleep eight hours a night.',
+    ex_vce:'Você dorme bem?', ex_vce_en:'Do you sleep well?' },
+  { inf:'preferir', ctx:['estado','restaurante'], en:'to prefer',
+    eu_p:'prefiro', vce_p:'prefere', eu_pp:'preferi', vce_pp:'preferiu', irr_eu:true, irr_vce:false,
+    full_p:{eu:'prefiro',tu:'preferes',vce:'prefere',nos:'preferimos',vces:'preferem'},
+    full_pp:{eu:'preferi',tu:'preferiste',vce:'preferiu',nos:'preferimos',vces:'preferiram'},
+    irr_p:{eu:true}, irr_pp:{},
+    ex_eu:'Prefiro vinho tinto.', ex_eu_en:'I prefer red wine.',
+    ex_vce:'Você prefere chá ou café?', ex_vce_en:'Do you prefer tea or coffee?' },
+  { inf:'conseguir', ctx:['trabalho'], en:'to manage / be able to',
+    eu_p:'consigo', vce_p:'consegue', eu_pp:'consegui', vce_pp:'conseguiu', irr_eu:true, irr_vce:false,
+    full_p:{eu:'consigo',tu:'consegues',vce:'consegue',nos:'conseguimos',vces:'conseguem'},
+    full_pp:{eu:'consegui',tu:'conseguiste',vce:'conseguiu',nos:'conseguimos',vces:'conseguiram'},
+    irr_p:{eu:true}, irr_pp:{},
+    ex_eu:'Consigo falar um pouco de português.', ex_eu_en:'I can speak a little Portuguese.',
+    ex_vce:'Você consegue vir amanhã?', ex_vce_en:'Can you come tomorrow?' },
+  { inf:'conhecer', ctx:['estado','direcoes'], en:'to know (people / places)',
+    eu_p:'conheço', vce_p:'conhece', eu_pp:'conheci', vce_pp:'conheceu', irr_eu:true, irr_vce:false,
+    full_p:{eu:'conheço',tu:'conheces',vce:'conhece',nos:'conhecemos',vces:'conhecem'},
+    full_pp:{eu:'conheci',tu:'conheceste',vce:'conheceu',nos:'conhecemos',vces:'conheceram'},
+    irr_p:{eu:true}, irr_pp:{},
+    ex_eu:'Conheço um bom restaurante em Alfama.', ex_eu_en:'I know a good restaurant in Alfama.',
+    ex_vce:'Você conhece Lisboa?', ex_vce_en:'Do you know Lisbon?' },
   { inf:'ler', ctx:['rotina'],    en:'to read',
     eu_p:'leio',  vce_p:'lê',   eu_pp:'li',     vce_pp:'leu',   irr_eu:true, irr_vce:true,
     full_p:{eu:'leio',tu:'lês',vce:'lê',nos:'lemos',vces:'leem'},
@@ -527,6 +607,16 @@ const IRREGULARES = [
 
 const AR_VERBS = [
   { inf:'estudar', ctx:['trabalho'],   en:'to study',       eu:'estudo',   vce:'estuda',   ex_eu:'Eu estudo português todas as manhãs.',     ex_eu_en:'I study Portuguese every morning.',         ex_vce:'Você estuda na escola de línguas?', ex_vce_en:'Do you study at the language school?' },
+  { inf:'chegar', ctx:['direcoes','rotina'], en:'to arrive', eu:'chego', vce:'chega', ex_eu:'Chego a casa às seis.', ex_eu_en:'I arrive home at six.', ex_vce:'A que horas você chega?', ex_vce_en:'What time do you arrive?' },
+  { inf:'começar', ctx:['rotina','trabalho'], en:'to start / begin', eu:'começo', vce:'começa', ex_eu:'Começo a trabalhar às nove.', ex_eu_en:'I start work at nine.', ex_vce:'Quando você começa?', ex_vce_en:'When do you start?' },
+  { inf:'precisar', ctx:['rotina'], en:'to need', eu:'preciso', vce:'precisa', ex_eu:'Preciso de um café.', ex_eu_en:'I need a coffee.', ex_vce:'Você precisa de ajuda?', ex_vce_en:'Do you need help?' },
+  { inf:'achar', ctx:['trabalho','estado'], en:'to think / find (opinion)', eu:'acho', vce:'acha', ex_eu:'Acho que sim.', ex_eu_en:'I think so.', ex_vce:'O que você acha?', ex_vce_en:'What do you think?' },
+  { inf:'esperar', ctx:['rotina'], en:'to wait / hope', eu:'espero', vce:'espera', ex_eu:'Espero o autocarro na paragem.', ex_eu_en:'I wait for the bus at the stop.', ex_vce:'Você espera por mim?', ex_vce_en:'Will you wait for me?' },
+  { inf:'ajudar', ctx:['trabalho'], en:'to help', eu:'ajudo', vce:'ajuda', ex_eu:'Ajudo a minha colega.', ex_eu_en:'I help my colleague.', ex_vce:'Você ajuda em casa?', ex_vce_en:'Do you help at home?' },
+  { inf:'chamar', ctx:['rotina'], en:'to call / be named', eu:'chamo', vce:'chama', ex_eu:'Chamo um táxi.', ex_eu_en:'I call a taxi.', ex_vce:'Como você se chama?', ex_vce_en:'What is your name?' },
+  { inf:'usar', ctx:['trabalho'], en:'to use', eu:'uso', vce:'usa', ex_eu:'Uso o computador todos os dias.', ex_eu_en:'I use the computer every day.', ex_vce:'Você usa o telemóvel para isto?', ex_vce_en:'Do you use the phone for this?' },
+  { inf:'entrar', ctx:['direcoes'], en:'to go in / enter', eu:'entro', vce:'entra', ex_eu:'Entro no café às dez.', ex_eu_en:'I go into the café at ten.', ex_vce:'Você entra por aqui?', ex_vce_en:'Do you come in this way?' },
+  { inf:'viajar', ctx:['direcoes'], en:'to travel', eu:'viajo', vce:'viaja', ex_eu:'Viajo para o Porto amanhã.', ex_eu_en:'I travel to Porto tomorrow.', ex_vce:'Você viaja muito?', ex_vce_en:'Do you travel a lot?' },
   { inf:'gostar', ctx:['estado'],    en:'to like',        eu:'gosto',    vce:'gosta',    ex_eu:'Eu gosto de bacalhau.',                    ex_eu_en:'I like codfish.',                           ex_vce:'Você gosta de vinho tinto?',        ex_vce_en:'Do you like red wine?' },
   { inf:'trabalhar', ctx:['trabalho'], en:'to work',        eu:'trabalho', vce:'trabalha', ex_eu:'Eu trabalho em Lisboa.',                   ex_eu_en:'I work in Lisbon.',                         ex_vce:'Você trabalha na escola?',          ex_vce_en:'Do you work at the school?' },
   { inf:'morar', ctx:['direcoes'],     en:'to live/reside', eu:'moro',     vce:'mora',     ex_eu:'Eu moro em Lisboa há seis meses.',         ex_eu_en:'I have been living in Lisbon for six months.', ex_vce:'Onde você mora?',                ex_vce_en:'Where do you live?' },
@@ -551,6 +641,11 @@ const AR_VERBS = [
 
 const ER_IR_VERBS = [
   { inf:'viver', ctx:['direcoes'],    en:'to live',         eu:'vivo',     vce:'vive',     ex_eu:'Vivo em Lisboa há seis meses.',           ex_eu_en:'I have lived in Lisbon for six months.',    ex_vce:'Você vive perto daqui?',            ex_vce_en:'Do you live near here?' },
+  { inf:'comer', ctx:['restaurante'], en:'to eat', eu:'como', vce:'come', ex_eu:'Como sopa ao almoço.', ex_eu_en:'I eat soup at lunch.', ex_vce:'O que você come?', ex_vce_en:'What do you eat?' },
+  { inf:'correr', ctx:['rotina'], en:'to run', eu:'corro', vce:'corre', ex_eu:'Corro no parque de manhã.', ex_eu_en:'I run in the park in the morning.', ex_vce:'Você corre todos os dias?', ex_vce_en:'Do you run every day?' },
+  { inf:'partir', ctx:['direcoes'], en:'to leave / depart', eu:'parto', vce:'parte', ex_eu:'Parto para Lisboa às oito.', ex_eu_en:'I leave for Lisbon at eight.', ex_vce:'Quando você parte?', ex_vce_en:'When do you leave?' },
+  { inf:'receber', ctx:['trabalho'], en:'to receive', eu:'recebo', vce:'recebe', ex_eu:'Recebo muitos emails.', ex_eu_en:'I receive many emails.', ex_vce:'Você recebe o pacote hoje?', ex_vce_en:'Do you get the parcel today?' },
+  { inf:'vender', ctx:['trabalho','restaurante'], en:'to sell', eu:'vendo', vce:'vende', ex_eu:'Vendo o carro este mês.', ex_eu_en:'I am selling the car this month.', ex_vce:'Você vende bilhetes aqui?', ex_vce_en:'Do you sell tickets here?' },
   { inf:'decidir', ctx:['trabalho'],  en:'to decide',       eu:'decido',   vce:'decide',   ex_eu:'Eu decido sempre na última hora.',         ex_eu_en:'I always decide at the last minute.',       ex_vce:'Você decide agora?',                ex_vce_en:'Are you deciding now?' },
   { inf:'aprender', ctx:['trabalho'], en:'to learn',        eu:'aprendo',  vce:'aprende',  ex_eu:'Aprendo português às terças e sextas.',    ex_eu_en:'I learn Portuguese on Tuesdays and Fridays.', ex_vce:'Você aprende rápido?',            ex_vce_en:'Do you learn quickly?' },
   { inf:'perceber', ctx:['rotina'], en:'to understand',   eu:'percebo',  vce:'percebe',  ex_eu:'Não percebo bem.',                         ex_eu_en:"I don't understand well.",                  ex_vce:'Você percebe o que eu digo?',       ex_vce_en:'Do you understand what I say?' },
@@ -655,6 +750,22 @@ function makeSimpleCard(v) {
 // Spelling changes (c→qu, g→gu before e) and sair's accent are real
 // EP orthographic rules, not exceptions to memorize as arbitrary.
 const PRETERITO_MAP = {
+  'chegar':    { p:{eu:'cheguei',tu:'chegaste',vce:'chegou',nos:'chegámos',vces:'chegaram'}, irr:{eu:true} },
+  'começar':   { p:{eu:'comecei',tu:'começaste',vce:'começou',nos:'começámos',vces:'começaram'}, irr:{eu:true} },
+  'precisar':  { p:{eu:'precisei',tu:'precisaste',vce:'precisou',nos:'precisámos',vces:'precisaram'} },
+  'achar':     { p:{eu:'achei',tu:'achaste',vce:'achou',nos:'achámos',vces:'acharam'} },
+  'esperar':   { p:{eu:'esperei',tu:'esperaste',vce:'esperou',nos:'esperámos',vces:'esperaram'} },
+  'ajudar':    { p:{eu:'ajudei',tu:'ajudaste',vce:'ajudou',nos:'ajudámos',vces:'ajudaram'} },
+  'chamar':    { p:{eu:'chamei',tu:'chamaste',vce:'chamou',nos:'chamámos',vces:'chamaram'} },
+  'usar':      { p:{eu:'usei',tu:'usaste',vce:'usou',nos:'usámos',vces:'usaram'} },
+  'entrar':    { p:{eu:'entrei',tu:'entraste',vce:'entrou',nos:'entrámos',vces:'entraram'} },
+  'viajar':    { p:{eu:'viajei',tu:'viajaste',vce:'viajou',nos:'viajámos',vces:'viajaram'} },
+  'comer':     { p:{eu:'comi',tu:'comeste',vce:'comeu',nos:'comemos',vces:'comeram'} },
+  'correr':    { p:{eu:'corri',tu:'correste',vce:'correu',nos:'corremos',vces:'correram'} },
+  'partir':    { p:{eu:'parti',tu:'partiste',vce:'partiu',nos:'partimos',vces:'partiram'} },
+  'receber':   { p:{eu:'recebi',tu:'recebeste',vce:'recebeu',nos:'recebemos',vces:'receberam'} },
+  'vender':    { p:{eu:'vendi',tu:'vendeste',vce:'vendeu',nos:'vendemos',vces:'venderam'} },
+  'mostrar':   { p:{eu:'mostrei',tu:'mostraste',vce:'mostrou',nos:'mostrámos',vces:'mostraram'} },
   // -AR verbs
   'estudar':   { p:{eu:'estudei',tu:'estudaste',vce:'estudou',nos:'estudámos',vces:'estudaram'} },
   'gostar':    { p:{eu:'gostei',tu:'gostaste',vce:'gostou',nos:'gostámos',vces:'gostaram'} },
