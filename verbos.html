@@ -161,6 +161,15 @@
   .todos-table .t-en { color:var(--muted); }
   .todos-table .t-ex { font-style:italic; color:var(--text); cursor:pointer; }
   .todos-table tr:hover td { background:var(--highlight); }
+  .t-arrow{cursor:pointer;color:var(--muted);font-family:var(--mono);width:1.2rem;text-align:center;user-select:none;}
+  .todos-conj{display:flex;gap:2.5rem;flex-wrap:wrap;padding:0.2rem 0 0.5rem;}
+  .todos-conj table{border-collapse:collapse;}
+  .todos-conj td{padding:0.18rem 0.5rem;font-size:0.8rem;}
+  .todos-conj .fc-section{font-family:var(--mono);font-size:0.6rem;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted);padding-bottom:0.2rem;}
+  .todos-conj .fc-subj{font-family:var(--mono);font-size:0.68rem;color:var(--muted);}
+  .todos-conj .fc-form{font-family:var(--mono);font-weight:600;color:var(--green);cursor:pointer;}
+  .todos-conj .fc-form.irr{color:var(--red);}
+  .t-detail td{background:var(--bg);}
 </style>
 </head>
 <body>
@@ -400,20 +409,32 @@ async function speak(text) {
 function buildTodosList(){
   const all=[...ESSENCIAIS,...IRREGULARES,...AR_VERBS,...ER_IR_VERBS].map(normalizeVerb);
   const seen={}, out=[];
-  all.forEach(v=>{ if(!v.inf||seen[v.inf]||v.inf.includes('/')||!v.eu||v.eu==='—')return; seen[v.inf]=1; out.push(v); });
+  all.forEach(v=>{ if(!v.inf||seen[v.inf]||v.inf.includes('/')) return; if((!v.eu||v.eu==='—')&&v.inf!=='chover') return; seen[v.inf]=1; out.push(v); });
   out.sort((a,b)=>a.inf.localeCompare(b.inf,'pt'));
   return out;
 }
+function todosConj(v){
+  const sec=(label,forms,irr)=>{
+    if(!forms) return '';
+    let r='<table><tr><td colspan="2" class="fc-section">'+label+'</td></tr>';
+    ROWS.forEach(row=>{ if(forms[row.key]){ const f=forms[row.key]; r+='<tr><td class="fc-subj">'+row.label+'</td><td class="fc-form '+((irr&&irr[row.key])?'irr':'')+'" onclick="speak(\''+String(f).replace(/'/g,"\\'")+'\')">'+f+'</td></tr>'; } });
+    return r+'</table>';
+  };
+  const body=sec('Presente',v.full_p,v.irr_p)+sec('Pretérito Perfeito',v.full_pp,v.irr_pp);
+  return '<div class="todos-conj">'+(body||'<span class="t-en">Sem formas disponíveis.</span>')+'</div>';
+}
+function todosToggle(i){ const d=document.getElementById('tdr'+i), a=document.getElementById('ta'+i); if(!d)return; const open=d.style.display==='none'; d.style.display=open?'table-row':'none'; if(a)a.textContent=open?'▾':'▸'; }
 let TODOS_LIST=null;
 function renderTodosTab(){
   if(!TODOS_LIST) TODOS_LIST=buildTodosList();
   const q=((document.getElementById('todos-search')||{}).value||'').toLowerCase().trim();
   const rows=TODOS_LIST.filter(v=>!q || v.inf.toLowerCase().includes(q) || (v.en||'').toLowerCase().includes(q));
   const esc=x=>String(x==null?'':x).replace(/'/g,"\\'");
-  let h='<tr><th>Verbo</th><th>Inglês</th><th>eu</th><th>você</th><th>passado (eu)</th><th>exemplo</th></tr>';
-  rows.forEach(v=>{
+  let h='<tr><th></th><th>Verbo</th><th>Inglês</th><th>eu</th><th>você</th><th>passado</th><th>exemplo</th></tr>';
+  rows.forEach((v,i)=>{
     const past=(v.full_pp&&v.full_pp.eu)||'—';
-    h+='<tr>'
+    h+='<tr class="t-row">'
+      +'<td class="t-arrow" id="ta'+i+'" onclick="todosToggle('+i+')">▸</td>'
       +'<td class="t-inf" onclick="speak(\''+esc(v.inf)+'\')">'+v.inf+'</td>'
       +'<td class="t-en">'+(v.en||'')+'</td>'
       +'<td class="t-form" onclick="speak(\''+esc(v.eu)+'\')">'+(v.eu||'—')+'</td>'
@@ -421,9 +442,10 @@ function renderTodosTab(){
       +'<td class="t-form"'+(past!=='—'?' onclick="speak(\''+esc(past)+'\')"':'')+'>'+past+'</td>'
       +'<td class="t-ex"'+(v.ex_eu?' onclick="speak(\''+esc(v.ex_eu)+'\')"':'')+'>'+(v.ex_eu||'')+'</td>'
     +'</tr>';
+    h+='<tr class="t-detail" id="tdr'+i+'" style="display:none"><td colspan="7">'+todosConj(v)+'</td></tr>';
   });
   document.getElementById('todos-table').innerHTML=h;
-  const cnt=document.getElementById('todos-count'); if(cnt) cnt.textContent='('+TODOS_LIST.length+' verbos)';
+  const cnt=document.getElementById('todos-count'); if(cnt) cnt.textContent='('+TODOS_LIST.length+' verbos · toca ▸ para ver todas as formas)';
 }
 function switchTab(id, btn) {
   document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
@@ -554,6 +576,26 @@ const IRREGULARES = [
     irr_p:{eu:true}, irr_pp:{},
     ex_eu:'Conheço um bom restaurante em Alfama.', ex_eu_en:'I know a good restaurant in Alfama.',
     ex_vce:'Você conhece Lisboa?', ex_vce_en:'Do you know Lisbon?' },
+  { inf:'barbear', ctx:['rotina'], en:'to shave',
+    eu_p:'barbeio', vce_p:'barbeia', eu_pp:'barbeei', vce_pp:'barbeou', irr_eu:true, irr_vce:true,
+    full_p:{eu:'barbeio',tu:'barbeias',vce:'barbeia',nos:'barbeamos',vces:'barbeiam'},
+    full_pp:{eu:'barbeei',tu:'barbeaste',vce:'barbeou',nos:'barbeámos',vces:'barbearam'},
+    irr_p:{eu:true,tu:true,vce:true,vces:true}, irr_pp:{eu:true},
+    ex_eu:'Barbeio-me todas as manhãs.', ex_eu_en:'I shave every morning.',
+    ex_vce:'Você barbeia-se de manhã?', ex_vce_en:'Do you shave in the morning?' },
+  { inf:'servir', ctx:['restaurante'], en:'to serve',
+    eu_p:'sirvo', vce_p:'serve', eu_pp:'servi', vce_pp:'serviu', irr_eu:true, irr_vce:false,
+    full_p:{eu:'sirvo',tu:'serves',vce:'serve',nos:'servimos',vces:'servem'},
+    full_pp:{eu:'servi',tu:'serviste',vce:'serviu',nos:'servimos',vces:'serviram'},
+    irr_p:{eu:true}, irr_pp:{},
+    ex_eu:'Sirvo o jantar às oito.', ex_eu_en:'I serve dinner at eight.',
+    ex_vce:'Você serve o café?', ex_vce_en:'Do you serve the coffee?' },
+  { inf:'chover', ctx:[], en:'to rain (impersonal)',
+    eu_p:'—', vce_p:'chove', eu_pp:'—', vce_pp:'choveu', irr_eu:false, irr_vce:false,
+    full_p:{vce:'chove'}, full_pp:{vce:'choveu'},
+    irr_p:{}, irr_pp:{},
+    ex_eu:'Chove muito em novembro.', ex_eu_en:'It rains a lot in November.',
+    ex_vce:'Chove hoje?', ex_vce_en:'Is it raining today?' },
   { inf:'ler', ctx:['rotina'],    en:'to read',
     eu_p:'leio',  vce_p:'lê',   eu_pp:'li',     vce_pp:'leu',   irr_eu:true, irr_vce:true,
     full_p:{eu:'leio',tu:'lês',vce:'lê',nos:'lemos',vces:'leem'},
@@ -617,6 +659,13 @@ const AR_VERBS = [
   { inf:'usar', ctx:['trabalho'], en:'to use', eu:'uso', vce:'usa', ex_eu:'Uso o computador todos os dias.', ex_eu_en:'I use the computer every day.', ex_vce:'Você usa o telemóvel para isto?', ex_vce_en:'Do you use the phone for this?' },
   { inf:'entrar', ctx:['direcoes'], en:'to go in / enter', eu:'entro', vce:'entra', ex_eu:'Entro no café às dez.', ex_eu_en:'I go into the café at ten.', ex_vce:'Você entra por aqui?', ex_vce_en:'Do you come in this way?' },
   { inf:'viajar', ctx:['direcoes'], en:'to travel', eu:'viajo', vce:'viaja', ex_eu:'Viajo para o Porto amanhã.', ex_eu_en:'I travel to Porto tomorrow.', ex_vce:'Você viaja muito?', ex_vce_en:'Do you travel a lot?' },
+  { inf:'escovar', ctx:['rotina'], en:'to brush', eu:'escovo', vce:'escova', ex_eu:'Escovo os dentes depois do pequeno-almoço.', ex_eu_en:'I brush my teeth after breakfast.', ex_vce:'Você escova os dentes à noite?', ex_vce_en:'Do you brush your teeth at night?' },
+  { inf:'acordar', ctx:['rotina'], en:'to wake up', eu:'acordo', vce:'acorda', ex_eu:'Acordo às sete da manhã.', ex_eu_en:'I wake up at seven.', ex_vce:'A que horas você acorda?', ex_vce_en:'What time do you wake up?' },
+  { inf:'lavar', ctx:['rotina'], en:'to wash', eu:'lavo', vce:'lava', ex_eu:'Lavo a loiça depois do jantar.', ex_eu_en:'I wash the dishes after dinner.', ex_vce:'Você lava o carro ao sábado?', ex_vce_en:'Do you wash the car on Saturdays?' },
+  { inf:'cortar', ctx:['restaurante','rotina'], en:'to cut', eu:'corto', vce:'corta', ex_eu:'Corto o pão em fatias.', ex_eu_en:'I cut the bread into slices.', ex_vce:'Onde você corta o cabelo?', ex_vce_en:'Where do you get your hair cut?' },
+  { inf:'deitar fora', ctx:['rotina'], en:'to throw away', eu:'deito fora', vce:'deita fora', ex_eu:'Deito fora o lixo todas as noites.', ex_eu_en:'I throw out the rubbish every night.', ex_vce:'Você deita fora o papel aqui?', ex_vce_en:'Do you throw the paper out here?' },
+  { inf:'ligar', ctx:['trabalho','rotina'], en:'to turn on / plug in / call', eu:'ligo', vce:'liga', ex_eu:'Ligo o computador de manhã.', ex_eu_en:'I turn on the computer in the morning.', ex_vce:'Você liga a ficha aqui?', ex_vce_en:'Do you plug it in here?' },
+  { inf:'limpar', ctx:['rotina'], en:'to clean', eu:'limpo', vce:'limpa', ex_eu:'Limpo a casa ao domingo.', ex_eu_en:'I clean the house on Sundays.', ex_vce:'Você limpa a cozinha todos os dias?', ex_vce_en:'Do you clean the kitchen every day?' },
   { inf:'gostar', ctx:['estado'],    en:'to like',        eu:'gosto',    vce:'gosta',    ex_eu:'Eu gosto de bacalhau.',                    ex_eu_en:'I like codfish.',                           ex_vce:'Você gosta de vinho tinto?',        ex_vce_en:'Do you like red wine?' },
   { inf:'trabalhar', ctx:['trabalho'], en:'to work',        eu:'trabalho', vce:'trabalha', ex_eu:'Eu trabalho em Lisboa.',                   ex_eu_en:'I work in Lisbon.',                         ex_vce:'Você trabalha na escola?',          ex_vce_en:'Do you work at the school?' },
   { inf:'morar', ctx:['direcoes'],     en:'to live/reside', eu:'moro',     vce:'mora',     ex_eu:'Eu moro em Lisboa há seis meses.',         ex_eu_en:'I have been living in Lisbon for six months.', ex_vce:'Onde você mora?',                ex_vce_en:'Where do you live?' },
@@ -646,6 +695,10 @@ const ER_IR_VERBS = [
   { inf:'partir', ctx:['direcoes'], en:'to leave / depart', eu:'parto', vce:'parte', ex_eu:'Parto para Lisboa às oito.', ex_eu_en:'I leave for Lisbon at eight.', ex_vce:'Quando você parte?', ex_vce_en:'When do you leave?' },
   { inf:'receber', ctx:['trabalho'], en:'to receive', eu:'recebo', vce:'recebe', ex_eu:'Recebo muitos emails.', ex_eu_en:'I receive many emails.', ex_vce:'Você recebe o pacote hoje?', ex_vce_en:'Do you get the parcel today?' },
   { inf:'vender', ctx:['trabalho','restaurante'], en:'to sell', eu:'vendo', vce:'vende', ex_eu:'Vendo o carro este mês.', ex_eu_en:'I am selling the car this month.', ex_vce:'Você vende bilhetes aqui?', ex_vce_en:'Do you sell tickets here?' },
+  { inf:'encher', ctx:['rotina'], en:'to fill', eu:'encho', vce:'enche', ex_eu:'Encho o balde com água.', ex_eu_en:'I fill the bucket with water.', ex_vce:'Você enche o copo, por favor?', ex_vce_en:'Can you fill the glass, please?' },
+  { inf:'acender', ctx:['rotina'], en:'to light / switch on', eu:'acendo', vce:'acende', ex_eu:'Acendo a vela ao jantar.', ex_eu_en:'I light the candle at dinner.', ex_vce:'Você acende as luzes?', ex_vce_en:'Do you switch on the lights?' },
+  { inf:'escrever', ctx:['trabalho'], en:'to write', eu:'escrevo', vce:'escreve', ex_eu:'Escrevo com a minha caneta azul.', ex_eu_en:'I write with my blue pen.', ex_vce:'Você escreve em português?', ex_vce_en:'Do you write in Portuguese?' },
+  { inf:'imprimir', ctx:['trabalho'], en:'to print', eu:'imprimo', vce:'imprime', ex_eu:'Imprimo o documento no escritório.', ex_eu_en:'I print the document at the office.', ex_vce:'Você imprime a fatura?', ex_vce_en:'Do you print the invoice?' },
   { inf:'decidir', ctx:['trabalho'],  en:'to decide',       eu:'decido',   vce:'decide',   ex_eu:'Eu decido sempre na última hora.',         ex_eu_en:'I always decide at the last minute.',       ex_vce:'Você decide agora?',                ex_vce_en:'Are you deciding now?' },
   { inf:'aprender', ctx:['trabalho'], en:'to learn',        eu:'aprendo',  vce:'aprende',  ex_eu:'Aprendo português às terças e sextas.',    ex_eu_en:'I learn Portuguese on Tuesdays and Fridays.', ex_vce:'Você aprende rápido?',            ex_vce_en:'Do you learn quickly?' },
   { inf:'perceber', ctx:['rotina'], en:'to understand',   eu:'percebo',  vce:'percebe',  ex_eu:'Não percebo bem.',                         ex_eu_en:"I don't understand well.",                  ex_vce:'Você percebe o que eu digo?',       ex_vce_en:'Do you understand what I say?' },
@@ -766,6 +819,17 @@ const PRETERITO_MAP = {
   'receber':   { p:{eu:'recebi',tu:'recebeste',vce:'recebeu',nos:'recebemos',vces:'receberam'} },
   'vender':    { p:{eu:'vendi',tu:'vendeste',vce:'vendeu',nos:'vendemos',vces:'venderam'} },
   'mostrar':   { p:{eu:'mostrei',tu:'mostraste',vce:'mostrou',nos:'mostrámos',vces:'mostraram'} },
+  'escovar':   { p:{eu:'escovei',tu:'escovaste',vce:'escovou',nos:'escovámos',vces:'escovaram'} },
+  'acordar':   { p:{eu:'acordei',tu:'acordaste',vce:'acordou',nos:'acordámos',vces:'acordaram'} },
+  'lavar':     { p:{eu:'lavei',tu:'lavaste',vce:'lavou',nos:'lavámos',vces:'lavaram'} },
+  'cortar':    { p:{eu:'cortei',tu:'cortaste',vce:'cortou',nos:'cortámos',vces:'cortaram'} },
+  'deitar fora': { p:{eu:'deitei fora',tu:'deitaste fora',vce:'deitou fora',nos:'deitámos fora',vces:'deitaram fora'} },
+  'ligar':     { p:{eu:'liguei',tu:'ligaste',vce:'ligou',nos:'ligámos',vces:'ligaram'}, irr:{eu:true} },
+  'limpar':    { p:{eu:'limpei',tu:'limpaste',vce:'limpou',nos:'limpámos',vces:'limparam'} },
+  'encher':    { p:{eu:'enchi',tu:'encheste',vce:'encheu',nos:'enchemos',vces:'encheram'} },
+  'acender':   { p:{eu:'acendi',tu:'acendeste',vce:'acendeu',nos:'acendemos',vces:'acenderam'} },
+  'escrever':  { p:{eu:'escrevi',tu:'escreveste',vce:'escreveu',nos:'escrevemos',vces:'escreveram'} },
+  'imprimir':  { p:{eu:'imprimi',tu:'imprimiste',vce:'imprimiu',nos:'imprimimos',vces:'imprimiram'} },
   // -AR verbs
   'estudar':   { p:{eu:'estudei',tu:'estudaste',vce:'estudou',nos:'estudámos',vces:'estudaram'} },
   'gostar':    { p:{eu:'gostei',tu:'gostaste',vce:'gostou',nos:'gostámos',vces:'gostaram'} },
@@ -800,7 +864,7 @@ const PRETERITO_MAP = {
 
 // Present tense of a regular -AR verb; handles verbs that carry a fixed preposition ('gosto de').
 function derivePresentAR(v) {
-  const m = v.eu.match(/^(.+?)o( de)?$/);
+  const m = v.eu.match(/^(.+?)o( \S+)?$/);
   const stem = m ? m[1] : v.eu.replace(/o$/,'');
   const suf = (m && m[2]) || '';
   return {eu:v.eu, tu:stem+'as'+suf, vce:v.vce, nos:stem+'amos'+suf, vces:stem+'am'+suf};
