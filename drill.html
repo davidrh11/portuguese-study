@@ -679,6 +679,8 @@ function flashReveal() {
   if (!S || S.mode !== 'f' || S.revealed) return;
   S.revealed = true;
   $('fAns').classList.add('revealed');
+  $('fExPt').classList.add('revealed');   // reveal the example sentences together with the word
+  $('fExEn').classList.add('revealed');
   $('fHint').textContent = '';
   $('fReveal').style.display = 'none';
   $('fGrade').style.display = 'flex';
